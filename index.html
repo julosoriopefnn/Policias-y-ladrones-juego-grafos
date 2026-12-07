@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policías y ladrones en grafos</title>
+<style>
+:root{
+  --bg:#F5F5F7; --card:#FFFFFF; --text:#1D1D1F; --text-2:#6E6E73; --line:#D2D2D7;
+  --blue:#0071E3; --red:#FF3B30; --green:#34C759; --yellow:#FFF1C2; --radius:18px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;transition-timing-function:var(--ease)}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+header{max-width:1240px;margin:0 auto;padding:26px 24px 6px}
+header h1{font-size:28px;font-weight:600;letter-spacing:-.02em;margin:0}
+header p{margin:4px 0 0;color:var(--text-2);font-size:15px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:16px 24px 32px;max-width:1240px;margin:0 auto}
+@media(max-width:920px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:22px;box-shadow:0 4px 24px rgba(0,0,0,.06);padding:18px 20px}
+h2{font-size:13px;font-weight:600;color:var(--text-2);margin:0 0 10px;letter-spacing:.01em}
+
+/* Selector de niveles (segmented control) */
+.barra-niveles{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.levels{display:inline-flex;background:#E8E8ED;border-radius:12px;padding:3px;gap:2px;max-width:100%;overflow-x:auto}
+.levels button{border:none;background:transparent;padding:8px 13px;border-radius:9px;color:var(--text-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .25s,color .25s,box-shadow .25s}
+.levels button.active{background:#fff;color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.levels .sep{width:1px;background:#CFCFD4;margin:6px 3px}
+.levels .ok{color:var(--green);font-weight:700;margin-left:3px}
+.titulo-nivel{font-size:15px;color:var(--text-2)}
+.titulo-nivel b{color:var(--text);font-weight:600}
+
+/* Herramientas de azar y editor */
+.herr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--text-2)}
+.mini{display:inline-flex;background:#E8E8ED;border-radius:10px;padding:2px;gap:2px}
+.mini button{border:none;background:transparent;padding:5px 10px;border-radius:8px;font:inherit;font-size:13px;color:var(--text-2);cursor:pointer}
+.mini button.active{background:#fff;color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+input[type=range]{accent-color:var(--blue);width:110px}
+
+/* Botones píldora */
+.btn{border:none;border-radius:980px;padding:9px 18px;font:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#E8E8ED;color:var(--text);transition:transform .2s,background .2s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primario{background:var(--blue);color:#fff}
+.btn.peligro.active{background:var(--red);color:#fff}
+
+/* Tablero */
+.tablero-wrap{position:relative;margin-top:14px;background:#FBFBFD;border-radius:var(--radius);overflow:hidden}
+.estado{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:12px 14px;
+  background:rgba(255,255,255,.7);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(0,0,0,.05)}
+.estado .txt{flex:1;min-width:0}
+.estado .principal{font-size:19px;font-weight:600;letter-spacing:-.01em}
+.estado .secundario{font-size:13.5px;color:var(--text-2);margin-top:2px}
+.estado .acciones{display:flex;gap:8px}
+.chip{font-size:13px;font-weight:600;padding:5px 11px;border-radius:980px;background:#E8E8ED;color:var(--text-2);white-space:nowrap}
+.chip.l{background:#FFE5E3;color:#C4271E}.chip.p{background:#E1EEFD;color:#0058B0}
+svg#tablero{display:block;width:100%;height:auto;touch-action:none}
+.arista{stroke:var(--line);stroke-width:.45;stroke-linecap:round;transition:stroke .3s,stroke-width .3s}
+.arista.camino{stroke:#7DB2F2;stroke-width:.7;stroke-dasharray:1.6 1.1}
+.arista.sel{stroke:var(--blue)}
+.nodo circle{fill:#fff;stroke:#B9B9C0;stroke-width:.3;transition:fill .3s,stroke .3s,opacity .3s,transform .2s;transform-box:fill-box;transform-origin:center}
+.nodo text{fill:var(--text-2);font-weight:500;font-size:2.5px;transition:opacity .3s;pointer-events:none}
+.nodo.valido{cursor:pointer}
+.nodo.valido circle{stroke:var(--green);stroke-width:.55}
+.nodo.valido:hover circle{transform:scale(1.08)}
+.nodo.atenuado circle{stroke:#E5E5EA}.nodo.atenuado text{opacity:.4}
+.nodo.region circle{fill:var(--yellow)}
+.nodo.nc circle{fill:#E6F1FD}
+.nodo.nc.nr circle{fill:#E6F1FD}
+.nodo.editor{cursor:grab}
+.nodo.seleccion circle{stroke:var(--blue);stroke-width:.6;fill:#E6F1FD}
+.nodo.borrable:hover circle{stroke:var(--red);fill:#FFE5E3}
+.ficha{transition:transform .3s var(--ease),opacity .3s;pointer-events:none}
+.ficha circle{filter:drop-shadow(0 .35px .7px rgba(0,0,0,.28))}
+.ficha text{font-weight:700;font-size:2.6px;fill:#fff}
+
+/* Pantalla final */
+.final{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:rgba(245,245,247,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:aparece .35s var(--ease)}
+@keyframes aparece{from{opacity:0}to{opacity:1}}
+.final .card{max-width:460px;margin:20px;animation:sube .4s var(--ease)}
+@keyframes sube{from{transform:translateY(12px) scale(.98)}to{transform:none}}
+.final h3{margin:0 0 6px;font-size:24px;font-weight:600;letter-spacing:-.02em}
+.final .stat{color:var(--text-2);font-size:14px;margin-bottom:12px}
+.final .porque{font-size:14.5px;line-height:1.5;background:#F5F5F7;border-radius:14px;padding:12px 14px}
+.final .acc{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+
+.leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--text-2);margin-top:12px}
+.leyenda i{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.nota{font-size:13px;color:var(--text-2);margin-top:6px;line-height:1.45}
+
+/* Panel lateral */
+.side{display:flex;flex-direction:column;gap:16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
+dt{color:var(--text-2)} dd{margin:0}
+.pred{position:relative;margin-top:12px;font-size:14px;line-height:1.5;background:#F5F5F7;border-radius:14px;padding:12px 14px}
+.pred .contenido{transition:filter .3s}
+.pred.oculto .contenido{filter:blur(6px);user-select:none}
+.pred .revelar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.opciones{display:flex;flex-direction:column;gap:10px;font-size:14px}
+.opciones label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.opciones input{accent-color:var(--blue);margin-top:2px}
+.vec{font-size:13px;color:var(--text-2);margin-top:8px;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--text-2)}
+th,td{text-align:center;padding:4px;border-bottom:1px solid #F0F0F2}
+#hist{max-height:200px;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>Policías y ladrones en grafos</h1>
+  <p>Eres el ladrón. Huye del policía por las calles de la ciudad… si el mapa te deja.</p>
+</header>
+<main>
+<section class="card">
+  <div class="barra-niveles">
+    <div class="levels" id="niveles"></div>
+    <div class="titulo-nivel" id="tituloNivel"></div>
+  </div>
+
+  <div class="herr" id="herrAzar" hidden>
+    <span>Esquinas</span><input type="range" id="tamano" min="6" max="18" value="10"><b id="tamanoTxt" style="color:var(--text)">10</b>
+    <span style="margin-left:6px">Tipo</span>
+    <div class="mini" id="tipoAzar">
+      <button data-t="sorpresa" class="active">Sorpresa</button><button data-t="arbol">Árbol</button><button data-t="general">Con ciclos</button>
+    </div>
+    <button class="btn primario" id="nuevoAzar">Nuevo mapa</button>
+  </div>
+
+  <div class="herr" id="herrEditor" hidden>
+    <span class="solo-edicion">Clic en el fondo: nueva esquina · clic en dos esquinas: calle · arrastra para mover</span>
+    <button class="btn peligro solo-edicion" id="modoBorrar">Borrar esquinas</button>
+    <button class="btn solo-edicion" id="limpiar">Limpiar</button>
+    <button class="btn primario" id="jugarEditor">Jugar este mapa</button>
+  </div>
+
+  <div class="tablero-wrap" id="wrap">
+    <div class="estado">
+      <div class="txt"><div class="principal" id="estado"></div><div class="secundario" id="sub"></div></div>
+      <span class="chip" id="chip"></span>
+      <div class="acciones" id="acciones">
+        <button class="btn" id="deshacer">Deshacer</button>
+        <button class="btn" id="reiniciar">Reiniciar</button>
+      </div>
+      <div class="acciones" id="apuesta" hidden>
+        <button class="btn" data-a="policia">Gana el policía</button>
+        <button class="btn" data-a="ladron">Gana el ladrón</button>
+      </div>
+    </div>
+    <svg id="tablero" viewBox="0 0 100 64"></svg>
+    <div class="final" id="final" hidden>
+      <div class="card">
+        <h3 id="finTitulo"></h3>
+        <div class="stat" id="finStat"></div>
+        <div class="porque" id="finPorque"></div>
+        <div class="acc">
+          <button class="btn primario" id="finOtra"></button>
+          <button class="btn" id="finRepetir">Jugar otra vez</button>
+          <button class="btn" id="finVer">Ver el tablero</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="leyenda" id="leyenda"></div>
+  <div class="nota" id="notaRegion" hidden>La zona amarilla es la parte del árbol donde estás encerrado: la componente de T − c que te contiene. Como el policía avanza por el único camino hacia ti, se achica en cada turno (Teorema 2).</div>
+</section>
+
+<aside class="side">
+  <div class="card">
+    <h2>MODELO DEL MAPA</h2>
+    <dl id="modelo"></dl>
+    <div class="pred" id="pred"><div class="contenido" id="predTxt"></div><div class="revelar" id="predBtnWrap"><button class="btn" id="predBtn">Revelar quién gana</button></div></div>
+  </div>
+  <div class="card">
+    <h2>OPCIONES</h2>
+    <div class="opciones">
+      <label><input type="checkbox" id="optApuesta"> Modo apuesta: adivina quién gana antes de jugar</label>
+      <label><input type="checkbox" id="optVec"> Mostrar N[v] del policía y del ladrón</label>
+      <label><input type="checkbox" id="optCamino" checked> Mostrar el camino del policía hacia ti</label>
+    </div>
+    <div class="vec" id="vecTxt" hidden></div>
+  </div>
+  <div class="card">
+    <h2>PARTIDA</h2>
+    <div id="hist"><table><thead><tr><th>t</th><th>cₜ policía</th><th>rₜ ladrón</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  </div>
+</aside>
+</main>
+
+<script>
+// ===== Núcleo matemático (modelo del documento) =====
+function construir(nivel){
+  const n=nivel.pts.length, ady=Array.from({length:n},()=>[]);
+  for(const [a,b] of nivel.aristas){ady[a].push(b);ady[b].push(a);}
+  // N[v] = {v} ∪ {u : uv ∈ E}  (vecindad cerrada = jugadas posibles)
+  const N=ady.map((vs,v)=>new Set([v,...vs]));
+  return {n,ady,N,m:nivel.aristas.length};
+}
+function distancias(G,s,evitar=-1){ // BFS
+  const d=Array(G.n).fill(Infinity); d[s]=0; const q=[s];
+  while(q.length){const u=q.shift(); for(const w of G.ady[u]) if(w!==evitar&&d[w]===Infinity){d[w]=d[u]+1;q.push(w);}}
+  return d;
+}
+function esConexo(G){return distancias(G,0).every(x=>x<Infinity);}
+function esArbol(G){return esConexo(G)&&G.m===G.n-1;}
+function exc(G,v){return Math.max(...distancias(G,v));}
+// Vértice dominado: u ≠ v con N[u] ⊆ N[v] (dentro del subgrafo de vértices vivos)
+function buscarDominado(G,vivos){
+  for(const u of vivos)for(const v of vivos){ if(u===v)continue;
+    let ok=true; for(const w of G.N[u]) if(vivos.has(w)&&!G.N[v].has(w)){ok=false;break;}
+    if(ok) return [u,v]; }
+  return null;
+}
+function desmantelar(G){
+  const vivos=new Set([...Array(G.n).keys()]), orden=[];
+  while(vivos.size>1){const d=buscarDominado(G,vivos); if(!d) return {ok:false,orden,resto:[...vivos]}; orden.push(d); vivos.delete(d[0]);}
+  return {ok:true,orden,resto:[...vivos]};
+}
+// Verificación independiente: análisis retrógrado del juego.
+// rango[c][r] = mínimo número de movimientos del policía para capturar desde (c,r), le toca al policía.
+function resolver(G){
+  const n=G.n, R=Array.from({length:n},()=>Array(n).fill(Infinity));
+  for(let v=0;v<n;v++)R[v][v]=0;
+  for(let k=1;;k++){ const nuevos=[];
+    for(let c=0;c<n;c++)for(let r=0;r<n;r++){ if(R[c][r]<Infinity)continue;
+      for(const c2 of G.N[c]){ let gana=(c2===r);
+        if(!gana){gana=true; for(const r2 of G.N[r]) if(r2!==c2&&R[c2][r2]>k-1){gana=false;break;}}
+        if(gana){nuevos.push([c,r]);break;} } }
+    if(!nuevos.length)break; for(const [c,r] of nuevos)R[c][r]=k; }
+  let mejor=-1,peor=Infinity;
+  for(let c=0;c<n;c++){let m=0; for(let r=0;r<n;r++) if(r!==c)m=Math.max(m,R[c][r]); if(m<peor){peor=m;mejor=c;}}
+  return {R,copWin:peor<Infinity,inicioOptimo:mejor,cota:peor};
+}
+function centro(G){let b=0,e=Infinity; for(let v=0;v<G.n;v++){const x=exc(G,v); if(x<e){e=x;b=v;}} return b;}
+// Estrategia del policía en árboles (demostración 2): un paso por el único camino hacia el ladrón.
+function pasoHacia(G,c,r){ if(c===r) return c; const d=distancias(G,r); for(const w of G.ady[c]) if(d[w]===d[c]-1) return w; return c; }
+function pasoOptimo(G,S,c,r){ let mejor=c,val=Infinity;
+  for(const c2 of G.N[c]){ let peor=0; if(c2!==r) for(const r2 of G.N[r]) if(r2!==c2) peor=Math.max(peor,S.R[c2][r2]);
+    if(peor<val){val=peor;mejor=c2;} } return mejor; }
+// Región de escape en un árbol: componente de T − c que contiene a r
+function regionEscape(G,c,r){ const d=distancias(G,r,c); return d.map((x,v)=>x<Infinity&&v!==c); }
+
+const hex=(cx,cy,R,k,off=-Math.PI/2)=>Array.from({length:k},(_,i)=>[cx+R*Math.cos(off+2*Math.PI*i/k),cy+R*Math.sin(off+2*Math.PI*i/k)]);
+const NIVELES=[
+ {nombre:"1. El camino",tipo:"Árbol",texto:"Un camino P₆. Es un árbol: el policía va a ganar. ¿Cuántos turnos aguantas?",
+  pts:[[10,32],[26,32],[42,32],[58,32],[74,32],[90,32]],aristas:[[0,1],[1,2],[2,3],[3,4],[4,5]]},
+ {nombre:"2. La araña",tipo:"Árbol",texto:"Cuatro calles que salen de una plaza. El policía empieza en el centro.",
+  pts:[[50,32],[34,32],[18,32],[66,32],[82,32],[50,19],[50,6],[50,45],[50,58]],
+  aristas:[[0,1],[1,2],[0,3],[3,4],[0,5],[5,6],[0,7],[7,8]]},
+ {nombre:"3. El barrio",tipo:"Árbol",texto:"Un árbol más grande. Fíjate en la región sombreada: es donde estás encerrado.",
+  pts:[[50,6],[22,22],[50,22],[78,22],[10,38],[32,38],[50,38],[68,38],[88,38],[4,56],[18,56],[50,56],[88,56]],
+  aristas:[[0,1],[0,2],[0,3],[1,4],[1,5],[2,6],[3,7],[3,8],[4,9],[4,10],[6,11],[8,12]]},
+ {nombre:"4. La glorieta",tipo:"Ciclo C₆",texto:"Un ciclo de 6 esquinas. Aquí puedes escapar para siempre (Teorema 1). Sobrevive 12 movimientos.",
+  pts:hex(50,32,24,6),aristas:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0]]},
+ {nombre:"5. La rueda",tipo:"Con ciclos",texto:"Hay ciclos, pero el centro domina a todos. ¿Quién crees que gana?",
+  pts:[[50,32],...hex(50,32,24,6)],aristas:[[1,2],[2,3],[3,4],[4,5],[5,6],[6,1],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]]},
+ {nombre:"6. La autopista",tipo:"Con ciclos",texto:"Una franja de triángulos: tiene muchos ciclos y aun así es desmantelable.",
+  pts:[[10,18],[30,18],[50,18],[70,18],[90,18],[20,46],[40,46],[60,46],[80,46]],
+  aristas:[[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[0,5],[5,1],[1,6],[6,2],[2,7],[7,3],[3,8],[8,4]]},
+ {nombre:"7. La cuadrícula",tipo:"Con ciclos",texto:"Una cuadrícula 3×3. No tiene ningún vértice dominado: escapa 12 movimientos.",
+  pts:[[30,8],[50,8],[70,8],[30,32],[50,32],[70,32],[30,56],[50,56],[70,56]],
+  aristas:[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[3,6],[1,4],[4,7],[2,5],[5,8]]},
+];
+
+// ===== Generación de mapas al azar =====
+const azar=k=>Math.floor(Math.random()*k);
+// Secuencia de Prüfer → árbol (biyección entre {0..n-1}^(n-2) y árboles etiquetados)
+function arbolPrufer(n){
+  if(n<=2) return n===2?[[0,1]]:[];
+  const sec=Array.from({length:n-2},()=>azar(n)), grado=Array(n).fill(1);
+  for(const x of sec) grado[x]++;
+  const aristas=[];
+  for(const x of sec){ let hoja=0; while(grado[hoja]!==1) hoja++; aristas.push([hoja,x]); grado[hoja]--; grado[x]--; }
+  const [u,v]=[...Array(n).keys()].filter(i=>grado[i]===1); aristas.push([u,v]);
+  return aristas;
+}
+function grafoAlAzar(n,tipo){
+  const aristas=arbolPrufer(n);
+  if(tipo==='arbol') return aristas;
+  const tiene=new Set(aristas.map(([a,b])=>Math.min(a,b)+'-'+Math.max(a,b))), faltan=[];
+  for(let a=0;a<n;a++)for(let b=a+1;b<n;b++) if(!tiene.has(a+'-'+b)) faltan.push([a,b]);
+  const extra=1+azar(Math.ceil(n/2));
+  for(let i=0;i<extra&&faltan.length;i++) aristas.push(faltan.splice(azar(faltan.length),1)[0]);
+  return aristas;
+}
+// Dibujo: árboles por niveles (sin cruces); grafos generales con resortes
+function dibujoArbol(n,aristas){
+  const G={n,ady:Array.from({length:n},()=>[])}; for(const [a,b] of aristas){G.ady[a].push(b);G.ady[b].push(a);}
+  let raiz=0,best=Infinity; for(let v=0;v<n;v++){const e=Math.max(...distancias(G,v)); if(e<best){best=e;raiz=v;}}
+  const prof=Array(n).fill(-1), orden=[]; prof[raiz]=0;
+  (function dfs(u){ const hijos=G.ady[u].filter(w=>prof[w]<0); hijos.forEach(w=>prof[w]=prof[u]+1);
+     if(!hijos.length) orden.push(u); hijos.forEach(dfs); })(raiz);
+  const x=Array(n).fill(0), H=Math.max(...prof);
+  orden.forEach((v,i)=>x[v]=orden.length===1?50:8+84*i/(orden.length-1));
+  (function pos(u,p){ const hijos=G.ady[u].filter(w=>w!==p); hijos.forEach(w=>pos(w,u)); if(hijos.length) x[u]=hijos.reduce((s,w)=>s+x[w],0)/hijos.length; })(raiz,-1);
+  return Array.from({length:n},(_,v)=>[x[v], H?7+50*prof[v]/H:32]);
+}
+function cruces(pts,aristas){ let c=0; const cr=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  for(let i=0;i<aristas.length;i++)for(let j=i+1;j<aristas.length;j++){const [a,b]=aristas[i],[d,e]=aristas[j]; if(a===d||a===e||b===d||b===e)continue;
+    const [A,B,C,E]=[pts[a],pts[b],pts[d],pts[e]]; if(cr(A,B,C)*cr(A,B,E)<0&&cr(C,E,A)*cr(C,E,B)<0)c++;} return c; }
+// Empuja esquinas que quedaron muy juntas, para que no se monten
+function separar(Q,minD=8.5){ for(let it=0;it<80;it++){ let movio=false;
+  for(let i=0;i<Q.length;i++)for(let j=i+1;j<Q.length;j++){ const dx=Q[j][0]-Q[i][0],dy=(Q[j][1]-Q[i][1]),d=Math.hypot(dx,dy)||.01;
+    if(d<minD){ const f=(minD-d)/2, ux=dx/d, uy=dy/d; Q[i][0]-=ux*f;Q[i][1]-=uy*f;Q[j][0]+=ux*f;Q[j][1]+=uy*f; movio=true; } }
+  for(const q of Q){ q[0]=Math.min(94,Math.max(6,q[0])); q[1]=Math.min(59,Math.max(5,q[1])); } if(!movio)break; } }
+function dibujoResortes(n,aristas){
+  let mejor=null,mc=Infinity;
+  for(let intento=0;intento<6;intento++){
+    const P=Array.from({length:n},()=>[Math.random()*100,Math.random()*64]), k=Math.sqrt(100*64/n)*0.75;
+    for(let it=0,T=10;it<350;it++,T*=0.985){
+      const F=P.map(()=>[0,0]);
+      for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const dx=P[i][0]-P[j][0],dy=P[i][1]-P[j][1],d=Math.max(Math.hypot(dx,dy),.01),f=k*k/d;
+        F[i][0]+=dx/d*f;F[i][1]+=dy/d*f;F[j][0]-=dx/d*f;F[j][1]-=dy/d*f;}
+      for(const [a,b] of aristas){const dx=P[a][0]-P[b][0],dy=P[a][1]-P[b][1],d=Math.max(Math.hypot(dx,dy),.01),f=d*d/k;
+        F[a][0]-=dx/d*f;F[a][1]-=dy/d*f;F[b][0]+=dx/d*f;F[b][1]+=dy/d*f;}
+      for(let i=0;i<n;i++){const m=Math.hypot(...F[i])||1,s=Math.min(m,T);P[i][0]+=F[i][0]/m*s;P[i][1]+=F[i][1]/m*s;}
+    }
+    const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),[x0,x1,y0,y1]=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];
+    const Q=P.map(([x,y])=>[8+84*(x-x0)/((x1-x0)||1), 7+50*(y-y0)/((y1-y0)||1)]);
+    separar(Q); const c=cruces(Q,aristas); if(c<mc){mc=c;mejor=Q;} if(c===0)break;
+  }
+  return mejor;
+}
+function mapaAlAzar(n,tipo){ const t=tipo==='sorpresa'?'general':tipo; return ponerDibujo(grafoSinDibujo(n,t)); }
+// Primero se sortean las calles (barato); el dibujo se calcula solo para el mapa elegido.
+function grafoSinDibujo(n,tipo){ return {pts:Array.from({length:n},()=>[0,0]), aristas:grafoAlAzar(n,tipo), tipo}; }
+function ponerDibujo(m){ const n=m.pts.length; m.pts = m.tipo==='arbol' ? dibujoArbol(n,m.aristas) : dibujoResortes(n,m.aristas); return m; }
+
+// ===================== Interfaz =====================
+const META_ESCAPE=12, MAX_EDITOR=20, $=id=>document.getElementById(id), svg=$('tablero'), NS='http://www.w3.org/2000/svg';
+const letra=v=>v<26?String.fromCharCode(97+v):'v'+(v+1);
+const elegir=a=>a[Math.floor(Math.random()*a.length)];
+const ordenTxt=(f)=>{const o=D.orden.map(f); return o.length>5?o.slice(0,5).join(', ')+` y ${o.length-5} más`:o.join(', ');};
+let completados={}; try{completados=JSON.parse(localStorage.getItem('pyl-ok')||'{}')}catch(e){}
+const guardarOk=()=>{try{localStorage.setItem('pyl-ok',JSON.stringify(completados))}catch(e){}};
+
+let vista='fijo', iNivel=0, mapa, G, D, S, arbol, ciclo, modo, juego, apuesta=null, revelado=false, nAzar=0, tipoAzar='sorpresa';
+let editor={pts:[],aristas:[],sel:null,borrar:false};
+let RAD=3.2, capaAristas, capaNodos, fichaP, fichaL, nodosEl=[], aristasEl={};
+
+// ---------- Selector de niveles ----------
+function pintarNiveles(){
+  const c=$('niveles'); c.innerHTML='';
+  NIVELES.forEach((L,i)=>{const b=document.createElement('button'); b.title=L.nombre;
+    b.innerHTML=(i+1)+(completados[i]?'<span class="ok">✓</span>':''); b.classList.toggle('active',vista==='fijo'&&i===iNivel);
+    b.onclick=()=>{vista='fijo';cargarFijo(i)}; c.appendChild(b);});
+  c.appendChild(Object.assign(document.createElement('span'),{className:'sep'}));
+  for(const [v,t] of [['azar','Al azar'],['editor','Crear mapa']]){const b=document.createElement('button'); b.textContent=t;
+    b.classList.toggle('active',vista===v); b.onclick=()=>{ if(v==='azar'){vista='azar';nuevoAzar();} else {vista='editor';abrirEditor();} }; c.appendChild(b);}
+  $('herrAzar').hidden=vista!=='azar'; $('herrEditor').hidden=vista!=='editor';
+  document.querySelectorAll('.solo-edicion').forEach(e=>e.hidden=!!juego&&mapa&&mapa.fuente==='editor');
+  $('tituloNivel').innerHTML = vista==='fijo' ? `Nivel ${iNivel+1}/${NIVELES.length} · <b>${NIVELES[iNivel].nombre.replace(/^\d+\.\s*/,'')}</b>`
+     : vista==='azar' ? `<b>Mapa al azar #${nAzar}</b>` : (mapa&&mapa.fuente==='editor'&&juego ? '<b>Tu mapa</b>' : '<b>Creador de mapas</b>');
+}
+
+// ---------- Cargar un mapa y preparar la partida ----------
+function cargarFijo(i){ iNivel=i; cargarMapa({...NIVELES[i],fuente:'fijo',idx:i}); }
+// Filtro de "diversión": se descartan mapas aburridos antes de mostrarlos.
+//  - Si gana el policía: la persecución debe durar al menos 3 movimientos con juego óptimo (2 en mapas chicos).
+//  - Si gana el ladrón: debe quedar un núcleo seguro (lo que sobrevive al desmantelar) de al menos 4 esquinas,
+//    y además calles sin salida fuera de él, donde el ladrón puede quedar atrapado si juega mal.
+//  - En "Sorpresa" se sortea antes quién debería ganar (50/50), para que no se pueda adivinar.
+function divertido(m,quiero){
+  const H=construir(m), Dm=desmantelar(H);            // por el teorema, Dm.ok ⟺ cop-win
+  if(quiero&&(quiero==='policia')!==Dm.ok) return 0;
+  if(Dm.ok) return resolver(H).cota >= (H.n<8?2:3) ? 2 : 1;
+  return (Dm.resto.length>=4 && Dm.resto.length<H.n) ? 2 : 1;
+}
+function nuevoAzar(){
+  nAzar++; const n=+$('tamano').value, tipo=tipoAzar==='sorpresa'?'general':tipoAzar;   // Sorpresa: nunca árboles
+  const quiero = tipoAzar==='sorpresa' ? (Math.random()<0.5?'policia':'ladron') : null;
+  let m=null, respaldo=null;
+  for(let i=0;i<200;i++){ const x=grafoSinDibujo(n,tipo), v=divertido(x,quiero); if(v===2){m=x;break;} if(v===1&&!respaldo)respaldo=x; }
+  m = ponerDibujo(m || respaldo || grafoSinDibujo(n,tipo));
+  cargarMapa({nombre:'Mapa al azar #'+nAzar,texto:'Nadie sabe todavía quién gana este mapa.',pts:m.pts,aristas:m.aristas,fuente:'azar'});
+}
+function cargarMapa(m){
+  mapa=m; G=construir(m); D=desmantelar(G); S=resolver(G); arbol=esArbol(G);
+  ciclo = G.n>=4 && G.ady.every(a=>a.length===2);
+  if(D.ok!==S.copWin) console.warn('El teorema y la verificación no coinciden');
+  modo = arbol ? 'arbol' : (S.copWin ? 'optimo' : 'pierde');
+  // Inicio del policía: al azar entre los mejores vértices (imprevisibilidad sin perder la garantía)
+  let candidatos;
+  if(S.copWin&&!arbol){ candidatos=[...Array(G.n).keys()].filter(c=>{let m=0;for(let r=0;r<G.n;r++)if(r!==c)m=Math.max(m,S.R[c][r]);return m===S.cota;}); }
+  else { const e=[...Array(G.n).keys()].map(v=>exc(G,v)), m=Math.min(...e); candidatos=[...Array(G.n).keys()].filter(v=>e[v]===m); }
+  const c0=elegir(candidatos);
+  juego={c:c0,r:null,t:0,movs:0,fase:$('optApuesta').checked?'apostar':'ubicar',hist:[],fin:null,c0,
+         cota: arbol?exc(G,c0):(S.copWin?S.cota:null), pila:[]};
+  apuesta=null; revelado = m.fuente==='fijo';
+  $('final').hidden=true;
+  pintarNiveles(); dibujarEstatico(); actualizar();
+}
+
+// ---------- Dibujo del tablero ----------
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag); for(const k in attrs)e.setAttribute(k,attrs[k]); parent.appendChild(e); return e;}
+function posEtiqueta(P,v,aristas){ // pone la letra del vértice afuera del nodo, lejos de sus calles
+  const vecinos=aristas.filter(([a,b])=>a===v||b===v).map(([a,b])=>a===v?b:a);
+  let mejor=[0,-1],score=-Infinity;
+  for(let k=0;k<8;k++){const ang=-Math.PI/2+k*Math.PI/4, d=[Math.cos(ang),Math.sin(ang)];
+    let s=0; for(const w of vecinos){const dx=P[w][0]-P[v][0],dy=P[w][1]-P[v][1],m=Math.hypot(dx,dy)||1; s-= (dx*d[0]+dy*d[1])/m;}
+    if(k===1||k===7)s+=.15; if(s>score){score=s;mejor=d;}}
+  const off=RAD+1.9; return [Math.min(97,Math.max(3,P[v][0]+mejor[0]*off)), Math.min(62.5,Math.max(3,P[v][1]+mejor[1]*off+0.9))];
+}
+function dibujarEstatico(){
+  svg.innerHTML=''; nodosEl=[]; aristasEl={}; RAD = G.n>12 ? 2.6 : 3.2;
+  const P=mapa.pts; capaAristas=el('g',{},svg); capaNodos=el('g',{},svg);
+  for(const [a,b] of mapa.aristas){ const l=el('line',{x1:P[a][0],y1:P[a][1],x2:P[b][0],y2:P[b][1],class:'arista'},capaAristas); aristasEl[a+'-'+b]=l; aristasEl[b+'-'+a]=l; }
+  for(let v=0;v<G.n;v++){ const g=el('g',{class:'nodo'},capaNodos);
+    el('circle',{cx:P[v][0],cy:P[v][1],r:RAD},g);
+    const [lx,ly]=posEtiqueta(P,v,mapa.aristas); el('text',{x:lx,y:ly,'text-anchor':'middle'},g).textContent=letra(v);
+    g.addEventListener('click',()=>clic(v)); nodosEl.push(g); }
+  const ficha=(col,txt)=>{const g=el('g',{class:'ficha',style:'opacity:0'},svg); el('circle',{cx:0,cy:0,r:RAD-0.7,fill:col},g);
+    el('text',{x:0,y:.95,'text-anchor':'middle'},g).textContent=txt; return g;};
+  fichaP=ficha('var(--blue)','P'); fichaL=ficha('var(--red)','L');
+}
+function moverFicha(f,v,dx=0){ if(v==null){f.style.opacity=0;return;} const [x,y]=mapa.pts[v];
+  const nueva=f.style.opacity!=='1'; if(nueva){f.style.transition='none';}
+  f.style.transform=`translate(${x+dx}px,${y}px)`; if(nueva){f.getBoundingClientRect(); f.style.transition='';} f.style.opacity=1; }
+
+// ---------- Actualizar todo lo que cambia en cada turno ----------
+function actualizar(){
+  const j=juego, enJuego=j.fase!=='fin';
+  const region = arbol&&j.r!=null&&enJuego ? regionEscape(G,j.c,j.r) : null;
+  const verVec=$('optVec').checked&&j.r!=null;
+  const validos = j.fase==='turno' ? G.N[j.r] : j.fase==='ubicar' ? new Set([...Array(G.n).keys()].filter(v=>v!==j.c)) : null;
+  for(let v=0;v<G.n;v++){ const cl=nodosEl[v].classList;
+    cl.toggle('valido',!!validos&&validos.has(v)); cl.toggle('atenuado',j.fase==='turno'&&!validos.has(v));
+    cl.toggle('region',!!region&&region[v]); cl.toggle('nc',verVec&&G.N[j.c].has(v)); }
+  for(const k in aristasEl) aristasEl[k].classList.remove('camino');
+  if($('optCamino').checked&&j.r!=null&&enJuego&&j.c!==j.r){ const d=distancias(G,j.r); let x=j.c;
+    while(x!==j.r){ const y=G.ady[x].find(w=>d[w]===d[x]-1); aristasEl[x+'-'+y].classList.add('camino'); x=y; } }
+  const juntos = j.r!=null && j.r===j.c;
+  moverFicha(fichaP,j.c,juntos?-1.4:0); moverFicha(fichaL,j.r,juntos?1.4:0);
+  // Barra de estado
+  let e='',s='',chip='',cc='';
+  if(j.fase==='apostar'){e='¿Quién gana en este mapa?';s='Apuesta antes de jugar. La respuesta sale del modelo, no de la suerte.';}
+  else if(j.fase==='ubicar'){e='Elige dónde empezar';s=`El policía ya está en ${letra(j.c)}. Toca cualquier esquina verde.`;chip='Turno: Ladrón';cc='l';}
+  else if(j.fase==='turno'){e='Turno: Ladrón';s=`Muévete a una esquina verde de N[${letra(j.r)}] o quédate quieto.`+(modo==='pierde'?` Aguanta ${META_ESCAPE-j.movs} movimiento(s) más.`:j.cota!=null?` Máximo posible: ${j.cota} movimientos del policía.`:'');chip=`t = ${j.t}`;cc='l';}
+  else if(j.fase==='policia'){e='Turno: Policía';s='El policía decide su jugada…';chip=`t = ${j.t}`;cc='p';}
+  else {e=j.fin==='captura'?'¡Atrapado!':'¡Escapaste!';s=`Movimientos del policía: ${j.movs}`;chip='Fin';}
+  $('estado').textContent=e; $('sub').textContent=s; $('chip').textContent=chip; $('chip').className='chip '+cc; $('chip').hidden=!chip;
+  $('apuesta').hidden=j.fase!=='apostar'; $('acciones').hidden=j.fase==='apostar';
+  $('deshacer').disabled=!j.pila.length||j.fase==='policia';
+  // Leyenda y notas
+  $('leyenda').innerHTML=`<span><i style="background:var(--blue)"></i>P: policía</span><span><i style="background:var(--red)"></i>L: ladrón (tú)</span><span><i style="background:#fff;border:2px solid var(--green)"></i>Jugadas válidas</span>`
+    +(arbol?`<span><i style="background:var(--yellow);border:1px solid #E8D58E"></i>Región de escape</span>`:'')
+    +(verVec?`<span><i style="background:#E6F1FD;border:1px solid #9CC4F0"></i>N[c] del policía</span>`:'');
+  $('notaRegion').hidden=!(arbol&&j.r!=null&&enJuego);
+  $('vecTxt').hidden=!verVec;
+  if(verVec) $('vecTxt').innerHTML=`N[c] = N[${letra(j.c)}] = {${[...G.N[j.c]].map(letra).join(', ')}}<br>N[r] = N[${letra(j.r)}] = {${[...G.N[j.r]].map(letra).join(', ')}}`;
+  $('tbody').innerHTML=j.hist.map(([t,c,r])=>`<tr><td>${t}</td><td>${letra(c)}</td><td>${r==null?'–':letra(r)}</td></tr>`).join('');
+  $('hist').scrollTop=1e6;
+  pintarModelo();
+}
+function prediccion(){
+  if(arbol) return `<b>Gana el policía.</b> El mapa es un árbol (conexo, |E| = |V| − 1), así que es cop-win (Teorema 2). Desde c₀ = ${letra(juego.c0)} captura en a lo sumo exc(c₀) = ${juego.cota} movimientos.`;
+  if(D.ok) return `<b>Gana el policía.</b> El mapa se puede desmantelar quitando vértices dominados: ${ordenTxt(([u,v])=>`${letra(u)} (por ${letra(v)})`)}. Por el teorema de Nowakowski–Winkler es cop-win; con juego óptimo captura en a lo sumo ${juego.cota} movimientos.`;
+  const sinDom=!buscarDominado(G,new Set([...Array(G.n).keys()]));
+  return `<b>Gana el ladrón.</b> `+(sinDom?`Ningún vértice está dominado (no hay u ≠ v con N[u] ⊆ N[v]), así que por el Teorema 3 el mapa no es cop-win.`
+    :`Al quitar vértices dominados queda {${D.resto.map(letra).join(', ')}}, donde ya no hay ninguno dominado, así que el mapa no es cop-win.`)
+    +(ciclo?` Además es un ciclo Cₙ con n ≥ 4 (Teorema 1).`:'');
+}
+function pintarModelo(){
+  const j=juego;
+  $('modelo').innerHTML=`<dt>|V|, |E|</dt><dd>${G.n}, ${G.m}</dd><dt>¿Árbol?</dt><dd>${arbol?'Sí':'No'}</dd>
+    <dt>¿Desmantelable?</dt><dd class="spoiler">${D.ok?'Sí':'No'}</dd><dt>Inicio policía</dt><dd>c₀ = ${letra(j.c0)}${arbol?` · exc(c₀) = ${j.cota}`:''}</dd>`;
+  const oculto = j.fase==='apostar' || (apuesta&&!j.fin) || (!revelado&&!j.fin);
+  $('predTxt').innerHTML=prediccion(); $('pred').classList.toggle('oculto',oculto);
+  $('predBtnWrap').hidden=!oculto||j.fase==='apostar'||!!apuesta;
+  document.querySelectorAll('.spoiler').forEach(e=>e.style.filter=oculto?'blur(5px)':'none');
+}
+
+// ---------- Jugadas ----------
+function clic(v){
+  if(vista==='editor'&&!juego) return;
+  const j=juego;
+  if(j.fase==='ubicar'){ if(v===j.c) return;
+    j.pila.push(JSON.stringify(j)); j.r=v; j.hist.push([0,j.c,j.r]); j.fase='policia'; actualizar(); setTimeout(movPolicia,550); return; }
+  if(j.fase!=='turno') return;
+  if(!G.N[j.r].has(v)){ $('sub').textContent=`Jugada inválida: ${letra(v)} ∉ N[${letra(j.r)}] = {${[...G.N[j.r]].map(letra).join(', ')}}.`; return; }
+  j.pila.push(JSON.stringify(j)); j.r=v; j.hist[j.hist.length-1][2]=v;
+  if(j.r===j.c){ j.fin='captura'; return terminar(); }
+  j.fase='policia'; actualizar(); setTimeout(movPolicia,500);
+}
+function movPolicia(){
+  const j=juego; if(j.fase!=='policia') return;
+  let sig;
+  if(modo==='arbol') sig=pasoHacia(G,j.c,j.r);                        // estrategia de la demostración 2
+  else if(modo==='optimo'){                                            // juego óptimo (análisis retrógrado)
+    const val=c2=>{let p=0; if(c2!==j.r) for(const r2 of G.N[j.r]) if(r2!==c2)p=Math.max(p,S.R[c2][r2]); return p;};
+    const m=Math.min(...[...G.N[j.c]].map(val)); sig=elegir([...G.N[j.c]].filter(c2=>val(c2)===m));
+  } else {
+    // No existe estrategia ganadora, pero el policía presiona: escoge la esquina que deja al ladrón
+    // con menos escapes seguros (vecinos a distancia ≥ 2 del policía); en empate, la más cercana.
+    const prev=j.hist.length>1?j.hist[j.hist.length-2][1]:-1, dr=distancias(G,j.r);
+    const puntaje=c2=>{ if(c2===j.r) return -1; const dc=distancias(G,c2); let seguros=0; for(const r2 of G.N[j.r]) if(dc[r2]>=2) seguros++;
+      return seguros*100 + dr[c2]*10 + (c2===prev?1:0); };
+    const opciones=[...G.N[j.c]]; const m=Math.min(...opciones.map(puntaje)); sig=elegir(opciones.filter(c2=>puntaje(c2)===m));
+  }
+  if(!G.N[j.c].has(sig)) throw new Error('Jugada inválida del policía');
+  j.c=sig; j.movs++; j.t++; j.hist.push([j.t,j.c,null]);
+  if(j.c===j.r){ j.hist[j.hist.length-1][2]=j.r; j.fin='captura'; return terminar(); }
+  if(modo==='pierde'&&j.movs>=META_ESCAPE){ j.fin='escape'; return terminar(); }
+  j.fase='turno'; actualizar();
+}
+function deshacer(){ const j=juego; if(!j.pila.length) return; const prev=JSON.parse(j.pila.pop()); prev.pila=j.pila; juego=prev; $('final').hidden=true; actualizar(); }
+
+// ---------- Pantalla final ----------
+function terminar(){
+  const j=juego; j.fase='fin'; actualizar();
+  const atrapado=j.fin==='captura';
+  if(mapa.fuente==='fijo' && (!atrapado || (j.cota!=null&&j.movs>=j.cota))){ completados[mapa.idx]=true; guardarOk(); pintarNiveles(); }
+  $('finTitulo').textContent=atrapado?'¡Atrapado!':'¡Escapaste!';
+  $('finStat').textContent = atrapado ? (j.cota!=null?`El policía necesitó ${j.movs} de ${j.cota} movimientos posibles.`+(j.movs>=j.cota?' Aguantaste lo máximo.':'') : `Te atrapó en ${j.movs} movimientos.`)
+     : `Sobreviviste ${META_ESCAPE} movimientos del policía.`;
+  let porque;
+  if(atrapado&&arbol) porque=`El mapa era un <b>árbol</b>, y todo árbol es cop-win (Teorema 2). El policía avanzó por el único camino hacia ti, así que tu región de escape se achicó en cada turno. Por eso nunca podía tardar más de exc(c₀) = ${j.cota} movimientos.`;
+  else if(atrapado&&D.ok) porque=`El mapa tenía ciclos, pero se podía <b>desmantelar</b>: ${ordenTxt(([u,v])=>`${letra(u)} (dominado por ${letra(v)})`)}. Por el teorema de Nowakowski–Winkler eso lo hace cop-win: no había escapatoria.`;
+  else if(atrapado) porque=`Este mapa <b>no</b> era cop-win: ${!buscarDominado(G,new Set([...Array(G.n).keys()]))?'no tiene ningún vértice dominado (Teorema 3)':'no se puede desmantelar'}, así que sí había forma de escapar. Pista: mantente a distancia al menos 2 del policía.`;
+  else porque=(ciclo?`El mapa es un <b>ciclo Cₙ con n ≥ 4</b>: siempre puedes mantenerte a distancia 2 del policía (Teorema 1). `:'')
+     +(!buscarDominado(G,new Set([...Array(G.n).keys()]))?`Ningún vértice está dominado, así que por el <b>Teorema 3</b> el mapa no es cop-win.`:`Al desmantelar queda {${D.resto.map(letra).join(', ')}} sin vértices dominados, así que el mapa no es cop-win.`)+` Podías escapar para siempre.`;
+  if(apuesta){ const gano=atrapado?'policia':'ladron'; porque+=`<br><br>${apuesta===gano?'✓ Tu apuesta fue correcta.':'✗ Tu apuesta falló.'}`; }
+  $('finPorque').innerHTML=porque;
+  $('finOtra').textContent = mapa.fuente==='azar'?'Otro mapa al azar' : mapa.fuente==='editor'?'Editar el mapa' : 'Siguiente nivel';
+  setTimeout(()=>{$('final').hidden=false;},450);
+}
+$('finOtra').onclick=()=>{ if(mapa.fuente==='azar') nuevoAzar(); else if(mapa.fuente==='editor') abrirEditor(); else cargarFijo((iNivel+1)%NIVELES.length); };
+$('finRepetir').onclick=()=>cargarMapa(mapa);
+$('finVer').onclick=()=>{$('final').hidden=true;};
+
+// ---------- Creador de mapas ----------
+function abrirEditor(){
+  juego=null; mapa={fuente:'editor-edicion'}; $('final').hidden=true; editor.sel=null; editor.borrar=false; $('modoBorrar').classList.remove('active');
+  pintarNiveles(); dibujarEditor();
+  $('acciones').hidden=true; $('apuesta').hidden=true; $('chip').hidden=true;
+  $('estado').textContent='Creador de mapas'; $('sub').textContent=`Dibuja tu ciudad (hasta ${MAX_EDITOR} esquinas). Al jugar, el modelo te dirá quién gana.`;
+  $('modelo').innerHTML=`<dt>|V|, |E|</dt><dd>${editor.pts.length}, ${editor.aristas.length}</dd>`; $('predTxt').innerHTML='Cuando juegues tu mapa, aquí aparecerá quién gana y por qué.';
+  $('pred').classList.remove('oculto'); $('predBtnWrap').hidden=true; $('tbody').innerHTML=''; $('leyenda').innerHTML=''; $('notaRegion').hidden=true; $('vecTxt').hidden=true;
+}
+function dibujarEditor(){
+  svg.innerHTML=''; const P=editor.pts, ca=el('g',{},svg), cn=el('g',{},svg);
+  if(!P.length){ el('text',{x:50,y:33,'text-anchor':'middle','font-size':3,fill:'#A1A1A6'},svg).textContent='Haz clic aquí para crear la primera esquina'; }
+  for(const [a,b] of editor.aristas) el('line',{x1:P[a][0],y1:P[a][1],x2:P[b][0],y2:P[b][1],class:'arista'},ca);
+  P.forEach((p,v)=>{ const g=el('g',{class:'nodo editor'+(editor.sel===v?' seleccion':'')+(editor.borrar?' borrable':''),'data-v':v},cn);
+    el('circle',{cx:p[0],cy:p[1],r:3.2},g); el('text',{x:p[0],y:p[1]-4.6,'text-anchor':'middle'},g).textContent=letra(v); });
+  $('modelo').innerHTML=`<dt>|V|, |E|</dt><dd>${P.length}, ${editor.aristas.length}</dd>`;
+}
+function puntoSVG(ev){ const pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x,q.y]; }
+let arrastre=null;
+svg.addEventListener('pointerdown',ev=>{
+  if(vista!=='editor'||juego) return;
+  const g=ev.target.closest('.nodo'); const [x,y]=puntoSVG(ev);
+  if(g){ arrastre={v:+g.dataset.v,x0:x,y0:y,movio:false}; svg.setPointerCapture(ev.pointerId); return; }
+  if(editor.borrar) return;
+  if(editor.pts.length>=MAX_EDITOR){ $('sub').textContent=`Máximo ${MAX_EDITOR} esquinas.`; return; }
+  if(x<3||x>97||y<3||y>61) return;
+  editor.pts.push([x,y]); editor.sel=null; dibujarEditor();
+});
+svg.addEventListener('pointermove',ev=>{
+  if(!arrastre) return; const [x,y]=puntoSVG(ev);
+  if(Math.hypot(x-arrastre.x0,y-arrastre.y0)>1.2) arrastre.movio=true;
+  if(arrastre.movio){ editor.pts[arrastre.v]=[Math.min(97,Math.max(3,x)),Math.min(61,Math.max(3,y))]; dibujarEditor(); }
+});
+svg.addEventListener('pointerup',()=>{
+  if(!arrastre) return; const {v,movio}=arrastre; arrastre=null; if(movio) return;
+  if(editor.borrar){ editor.pts.splice(v,1); editor.aristas=editor.aristas.filter(([a,b])=>a!==v&&b!==v).map(([a,b])=>[a>v?a-1:a,b>v?b-1:b]); editor.sel=null; }
+  else if(editor.sel===null) editor.sel=v;
+  else if(editor.sel===v) editor.sel=null;
+  else { const i=editor.aristas.findIndex(([a,b])=>(a===v&&b===editor.sel)||(b===v&&a===editor.sel));   // grafo simple: sin lazos ni calles repetidas
+    if(i>=0) editor.aristas.splice(i,1); else editor.aristas.push([editor.sel,v]); editor.sel=null; }
+  dibujarEditor();
+});
+$('modoBorrar').onclick=()=>{ editor.borrar=!editor.borrar; editor.sel=null; $('modoBorrar').classList.toggle('active',editor.borrar); dibujarEditor(); };
+$('limpiar').onclick=()=>{ editor={pts:[],aristas:[],sel:null,borrar:false}; $('modoBorrar').classList.remove('active'); dibujarEditor(); };
+$('jugarEditor').onclick=()=>{
+  if(juego){ abrirEditor(); return; }
+  const n=editor.pts.length;
+  if(n<3){ $('sub').textContent='Tu mapa necesita al menos 3 esquinas.'; return; }
+  const H=construir({pts:editor.pts,aristas:editor.aristas}), d=distancias(H,0), sueltos=[...Array(n).keys()].filter(v=>d[v]===Infinity);
+  if(sueltos.length){ $('sub').textContent=`El mapa debe ser conexo: no se puede llegar a ${sueltos.map(letra).join(', ')} desde a.`; return; }
+  cargarMapa({nombre:'Tu mapa',pts:editor.pts.map(p=>[...p]),aristas:editor.aristas.map(e=>[...e]),fuente:'editor'});
+  $('jugarEditor').textContent='Volver a editar';
+};
+
+// ---------- Controles ----------
+$('reiniciar').onclick=()=>{ if(juego) cargarMapa(mapa); };
+$('deshacer').onclick=deshacer;
+$('optApuesta').onchange=()=>{ if(juego) cargarMapa(mapa); };
+$('optVec').onchange=()=>{ if(juego) actualizar(); };
+$('optCamino').onchange=()=>{ if(juego) actualizar(); };
+$('predBtn').onclick=()=>{ revelado=true; pintarModelo(); };
+document.querySelectorAll('#apuesta button').forEach(b=>b.onclick=()=>{ apuesta=b.dataset.a; juego.fase='ubicar'; actualizar(); });
+$('tamano').oninput=()=>$('tamanoTxt').textContent=$('tamano').value;
+document.querySelectorAll('#tipoAzar button').forEach(b=>b.onclick=()=>{ tipoAzar=b.dataset.t;
+  document.querySelectorAll('#tipoAzar button').forEach(x=>x.classList.toggle('active',x===b)); });
+$('nuevoAzar').onclick=nuevoAzar;
+const _abrir=abrirEditor; abrirEditor=function(){ $('jugarEditor').textContent='Jugar este mapa'; _abrir(); };
+cargarFijo(0);
+</script>
+</body>
+</html>
